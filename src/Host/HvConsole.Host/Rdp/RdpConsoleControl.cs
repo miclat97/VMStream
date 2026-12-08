@@ -727,6 +727,11 @@ public sealed class RdpConsoleControl : AxHost
             if (ShouldEnableFrameBufferRedirection())
             {
                 TrySetExtendedProperty(extSettings, "EnableFrameBufferRedirection", true);
+                TrySetExtendedProperty(extSettings, "DebugEnableFrameBufferRedirection", true);
+                TrySetExtendedProperty(extSettings, "EnableVailMonitorConfig", true);
+                TrySetExtendedProperty(extSettings, "TscShellAxHostClass", true);
+                TrySetExtendedProperty(extSettings, "SawVmConnect", true);
+                TrySetExtendedProperty(extSettings, "EnableVailMonitorConfig", true);
             }
             RefreshFrameBufferRedirectionStatus(extSettings);
 

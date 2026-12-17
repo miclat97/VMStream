@@ -729,9 +729,13 @@ public sealed class RdpConsoleControl : AxHost
                 TrySetExtendedProperty(extSettings, "EnableFrameBufferRedirection", true);
                 TrySetExtendedProperty(extSettings, "DebugEnableFrameBufferRedirection", true);
                 TrySetExtendedProperty(extSettings, "EnableVailMonitorConfig", true);
+                TrySetExtendedProperty(extSettings, "RedirectTextProcessing", true);
                 TrySetExtendedProperty(extSettings, "TscShellAxHostClass", true);
-                TrySetExtendedProperty(extSettings, "SawVmConnect", true);
-                TrySetExtendedProperty(extSettings, "EnableVailMonitorConfig", true);
+                //TrySetExtendedProperty(extSettings, "SawVmConnect", true);
+                TrySetExtendedProperty(extSettings, "RequestUseNewOutputPresenter", true);
+                TrySetExtendedProperty(extSettings, "eMicrosoft Virtual Console Service", true);
+                TrySetExtendedProperty(extSettings, "EnableHardwareMode", true);
+                TrySetExtendedProperty(extSettings, "HiDefRemoteAppContainerGUID", cleanPcbGuid);
             }
             RefreshFrameBufferRedirectionStatus(extSettings);
 
@@ -781,9 +785,9 @@ public sealed class RdpConsoleControl : AxHost
         // Keep VMStream distraction-free fullscreen bar hidden by default (still reachable via Ctrl+Alt+Home)
         // and disable all non-console RDP redirections (audio/drives/printers/smartcards/ports/POS).
         SetAdvProperty(advDisp, fallbackAdv, a => a.DisplayConnectionBar = false, "DisplayConnectionBar", false);
-        SetAdvProperty(advDisp, fallbackAdv, a => a.ConnectionBarShowMinimizeButton = false, "ConnectionBarShowMinimizeButton", false);
-        SetAdvProperty(advDisp, fallbackAdv, a => a.ConnectionBarShowRestoreButton = false, "ConnectionBarShowRestoreButton", false);
-        SetAdvProperty(advDisp, fallbackAdv, a => a.ConnectionBarShowPinButton = false, "ConnectionBarShowPinButton", false);
+        SetAdvProperty(advDisp, fallbackAdv, a => a.ConnectionBarShowMinimizeButton = true, "ConnectionBarShowMinimizeButton", true);
+        SetAdvProperty(advDisp, fallbackAdv, a => a.ConnectionBarShowRestoreButton = true, "ConnectionBarShowRestoreButton", true);
+        SetAdvProperty(advDisp, fallbackAdv, a => a.ConnectionBarShowPinButton = true, "ConnectionBarShowPinButton", true);
 
         SetAdvProperty(advDisp, fallbackAdv, a => a.AudioRedirectionMode = 2U, "AudioRedirectionMode", 2U);
         SetAdvProperty(advDisp, fallbackAdv, a => a.AudioCaptureRedirectionMode = false, "AudioCaptureRedirectionMode", false);

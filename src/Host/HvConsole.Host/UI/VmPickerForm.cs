@@ -39,7 +39,7 @@ public sealed class VmPickerForm : Form
     private string _lastIdleStatusText = string.Empty;
 
     public VmPickerForm(
-        bool defaultFullscreen = false,
+        bool defaultFullscreen = true,
         bool defaultTcpFallback = false,
         AudioSampleRatePreference? initialSampleRate = null,
         DeviceRedirectionSettings? initialDeviceSettings = null)
@@ -138,7 +138,7 @@ public sealed class VmPickerForm : Form
             Checked = defaultTcpFallback,
             ForeColor = Color.FromArgb(148, 163, 184),
             AutoSize = true,
-            Location = new Point(365, 12)
+            Location = new Point(380, 12)
         };
 
         var lblAudioRate = new Label
@@ -447,7 +447,7 @@ public sealed class VmPickerForm : Form
                 if (item.SubItems[2].Text != cpuText) item.SubItems[2].Text = cpuText;
                 string memText = $"{vm.MemoryMb:N0} MB";
                 if (item.SubItems[3].Text != memText) item.SubItems[3].Text = memText;
-                string gpuText = vm.HasGpuPv ? "Yes (GPU-PV)" : "Synthetic";
+                string gpuText = vm.HasGpuPv ? "Yes" : "No";
                 if (item.SubItems[4].Text != gpuText) item.SubItems[4].Text = gpuText;
                 if (item.SubItems[5].Text != uptimeText) item.SubItems[5].Text = uptimeText;
                 if (item.SubItems[6].Text != vm.PcbGuidString) item.SubItems[6].Text = vm.PcbGuidString;
@@ -474,7 +474,7 @@ public sealed class VmPickerForm : Form
                     item.SubItems.Add(vm.StateDisplay);
                     item.SubItems.Add($"{vm.CpuCount} vCPU");
                     item.SubItems.Add($"{vm.MemoryMb:N0} MB");
-                    item.SubItems.Add(vm.HasGpuPv ? "Yes (GPU-PV)" : "Synthetic");
+                    item.SubItems.Add(vm.HasGpuPv ? "Yes" : "No");
                     item.SubItems.Add(vm.IsRunning ? $"{(int)vm.Uptime.TotalHours:D2}:{vm.Uptime.Minutes:D2}:{vm.Uptime.Seconds:D2}" : "-");
                     item.SubItems.Add(vm.PcbGuidString);
 

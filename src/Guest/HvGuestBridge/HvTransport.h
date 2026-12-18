@@ -89,7 +89,7 @@ public:
 
 private:
     bool TryConnectHvSocket(DWORD timeoutMs);
-    bool TryConnectTcpFallback(DWORD timeoutMs);
+    bool TryConnectTcpFallback(const std::string& host, DWORD timeoutMs);
 
     GUID                  m_ServiceGuid;
     uint16_t              m_TcpFallbackPort;

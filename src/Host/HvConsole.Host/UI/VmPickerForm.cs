@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using HvConsole.Host.Audio;
 using HvConsole.Host.Protocol;
+using HvConsole.Host.Remote;
 using HvConsole.Host.Wmi;
 
 namespace HvConsole.Host.UI;
@@ -29,9 +30,11 @@ public sealed class VmPickerForm : Form
     private readonly Button _btnConnect;
     private readonly Button _btnStartVm;
     private readonly Button _btnRefresh;
+    private readonly Button _btnRdpProperties;
     private readonly ToolTip _toolTip;
     private readonly System.Windows.Forms.Timer _autoRefreshTimer;
     private readonly DeviceRedirectionSettings _deviceSettings;
+    private readonly RemoteHostConnection? _remoteHost;
 
     private IReadOnlyList<HyperVVmInfo> _discoveredVms = Array.Empty<HyperVVmInfo>();
     private bool _isRefreshing;
@@ -42,11 +45,15 @@ public sealed class VmPickerForm : Form
         bool defaultFullscreen = true,
         bool defaultTcpFallback = false,
         AudioSampleRatePreference? initialSampleRate = null,
-        DeviceRedirectionSettings? initialDeviceSettings = null)
+        DeviceRedirectionSettings? initialDeviceSettings = null,
+        RemoteHostConnection? remoteHost = null)
     {
         _deviceSettings = (initialDeviceSettings ?? DeviceRedirectionSettings.Load()).Clone();
+        _remoteHost = remoteHost;
 
-        Text = "VMStream - Zero-Artifact Hyper-V Console Client";
+        Text = remoteHost == null
+            ? "VMStream - Zero-Artifact Hyper-V Console Client"
+            : $"VMStream - Zero-Artifact Hyper-V Console Client - {remoteHost.DisplayName} ({remoteHost.CimProtocol})";
         ClientSize = new Size(940, 580);
         MinimumSize = new Size(860, 480);
         StartPosition = FormStartPosition.CenterScreen;
@@ -173,6 +180,27 @@ public sealed class VmPickerForm : Form
             _ => 0
         };
         _cmbSampleRate.SelectedIndexChanged += (_, _) => AudioRateSettings.SavePreference(GetSelectedSampleRate());
+
+        _btnRdpProperties = new Button
+        {
+            Text = "RDP Props...",
+            FlatStyle = FlatStyle.Flat,
+            Font = new Font("Segoe UI", 9.0f),
+            BackColor = Color.FromArgb(30, 41, 59),
+            ForeColor = Color.FromArgb(226, 232, 240),
+            Size = new Size(128, 27),
+            Location = new Point(790, 8)
+        };
+        _btnRdpProperties.FlatAppearance.BorderColor = Color.FromArgb(71, 85, 105);
+        _btnRdpProperties.Click += (_, _) =>
+        {
+            using var editor = new RdpAdvancedPropertiesForm();
+            editor.ShowDialog(this);
+        };
+        _toolTip.SetToolTip(
+            _btnRdpProperties,
+            "Edit mstscax.dll extended properties (rdp_advanced_properties.txt) applied on every console connection."
+        );
 
         // --- Row 2: Device Redirection Configuration ---
         var lblRedirect = new Label
@@ -310,6 +338,7 @@ public sealed class VmPickerForm : Form
             _chkTcpFallback,
             lblAudioRate,
             _cmbSampleRate,
+            _btnRdpProperties,
             lblRedirect,
             _chkRedirectTouchscreen,
             _chkRedirectTouchpadHScroll,
@@ -371,7 +400,7 @@ public sealed class VmPickerForm : Form
                 _lblStatus.Text = "Querying WMI root\\virtualization\\v2 -> Msvm_ComputerSystem...";
             }
 
-            IReadOnlyList<HyperVVmInfo> vms = await Task.Run(HyperVVmDiscovery.DiscoverLocalVirtualMachines);
+            IReadOnlyList<HyperVVmInfo> vms = await Task.Run(() => HyperVVmDiscovery.DiscoverLocalVirtualMachines(_remoteHost));
             if (IsDisposed) return;
 
             ApplyVmListToUi(vms, isBackgroundAutoRefresh);
@@ -539,7 +568,7 @@ public sealed class VmPickerForm : Form
         _lblStatus.Text = $"Starting virtual machine '{vm.Name}'...";
         Application.DoEvents();
 
-        if (HyperVVmDiscovery.TryStartVirtualMachine(vm.VmId, out string? error))
+        if (HyperVVmDiscovery.TryStartVirtualMachine(vm.VmId, out string? error, _remoteHost))
         {
             _ = RefreshVmListAsync(isBackgroundAutoRefresh: false);
             _lblStatus.ForeColor = Color.FromArgb(74, 222, 128);
@@ -570,7 +599,7 @@ public sealed class VmPickerForm : Form
             if (dr == DialogResult.Cancel) return;
             if (dr == DialogResult.Yes)
             {
-                if (!HyperVVmDiscovery.TryStartVirtualMachine(vm.VmId, out string? err))
+                if (!HyperVVmDiscovery.TryStartVirtualMachine(vm.VmId, out string? err, _remoteHost))
                 {
                     MessageBox.Show(this, $"Could not start VM: {err}", "VMStream Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return;

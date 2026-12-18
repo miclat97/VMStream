@@ -121,6 +121,7 @@ public sealed class ConsoleSessionForm : Form
     private FormBorderStyle _savedBorderStyle = FormBorderStyle.Sizable;
     private Rectangle _savedWindowBounds = new(100, 100, 1440, 900);
     private bool _startInFullscreen;
+    private volatile bool _kvpViewerHostPublished;
 
     public ConsoleSessionForm(
         HyperVVmInfo vmInfo,
@@ -135,7 +136,7 @@ public sealed class ConsoleSessionForm : Form
         _deviceSettings = (deviceSettings ?? DeviceRedirectionSettings.Load()).Clone();
 
         string initialMicTag = _deviceSettings.EnableMicrophone ? "Mic: OFF (Locked)" : "Mic: Disabled";
-        Text = $"VMStream - {_vmInfo.Name} [Console Session | {initialMicTag}]";
+        Text = $"VMStream - {_vmInfo.Name}{RemoteHostTitleSuffix} [Console Session | {initialMicTag}]";
         BackColor = Color.Black;
         ForeColor = Color.FromArgb(241, 245, 249);
         StartPosition = FormStartPosition.CenterScreen;
@@ -143,19 +144,21 @@ public sealed class ConsoleSessionForm : Form
         MinimumSize = new Size(800, 600);
         KeyPreview = true;
 
-        // Initialize VM-isolated AF_HYPERV transports (bound to exact VmId, never wildcard)
+        // Initialize VM-isolated AF_HYPERV transports (bound to exact VmId, never wildcard).
+        // VMs on a remote Hyper-V host cannot reach this PC over AF_HYPERV, so they always use TCP fallback.
+        bool useTcpFallback = forceTcpFallback || _vmInfo.RemoteHost != null;
         _audioTransport = new HvSocketTransport(
             _vmInfo.VmId,
             HvProtocolConstants.AudioServiceGuid,
             HvProtocolConstants.TcpFallbackPortAudio,
-            forceTcpFallback
+            useTcpFallback
         );
 
         _touchTransport = new HvSocketTransport(
             _vmInfo.VmId,
             HvProtocolConstants.TouchServiceGuid,
             HvProtocolConstants.TcpFallbackPortTouch,
-            forceTcpFallback
+            useTcpFallback
         );
 
         _audioEngine = new HostAudioEngine(
@@ -243,7 +246,7 @@ public sealed class ConsoleSessionForm : Form
         _lblBannerMessage = new Label
         {
             Dock = DockStyle.Fill,
-            Text = $"Connecting to Hyper-V Console '{_vmInfo.Name}' ({_vmInfo.PcbGuidString}) on port 2179...  |  Hotkeys: Ctrl+Alt+Shift+H (HUD)  *  Ctrl+Alt+Shift+M (Mic)  *  Ctrl+Alt+Pause (Fullscreen)",
+            Text = $"Connecting to Hyper-V Console '{_vmInfo.Name}' ({_vmInfo.PcbGuidString}) on {RdpServerName}:2179...  |  Hotkeys: Ctrl+Alt+Shift+H (HUD)  *  Ctrl+Alt+Shift+M (Mic)  *  Ctrl+Alt+Pause (Fullscreen)",
             Font = new Font("Segoe UI", 9.0f),
             ForeColor = Color.FromArgb(148, 163, 184),
             TextAlign = ContentAlignment.MiddleCenter
@@ -332,6 +335,10 @@ public sealed class ConsoleSessionForm : Form
         };
     }
 
+    private string RdpServerName => _vmInfo.RemoteHost?.ComputerName ?? "localhost";
+
+    private string RemoteHostTitleSuffix => _vmInfo.RemoteHost != null ? $" on {_vmInfo.RemoteHost.DisplayName}" : string.Empty;
+
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
@@ -347,6 +354,29 @@ public sealed class ConsoleSessionForm : Form
         if (_deviceSettings.AnyTouchChannelEnabled)
         {
             _touchTransport.Start();
+        }
+
+        // Remote host: tell the guest (Hyper-V KVP host item) which IPv4 of this PC to connect its TCP fallback to
+        var remoteHost = _vmInfo.RemoteHost;
+        if (remoteHost != null && (_deviceSettings.AnyAudioChannelEnabled || _deviceSettings.AnyTouchChannelEnabled))
+        {
+            Task.Run(() =>
+            {
+                string? viewerIp = remoteHost.GetViewerIPv4Address();
+                string? error = "cannot determine this PC's IPv4 address (use --viewer-ip)";
+                _kvpViewerHostPublished = viewerIp != null &&
+                    HyperVVmDiscovery.TrySetGuestKvpItem(_vmInfo.VmId, HvProtocolConstants.KvpViewerHostName, viewerIp, out error, remoteHost);
+
+                if (!_kvpViewerHostPublished && !IsDisposed && IsHandleCreated)
+                {
+                    BeginInvoke(() => _toastForm.ShowToast(
+                        this,
+                        "Audio / touch: guest cannot be told the viewer address",
+                        $"KVP {HvProtocolConstants.KvpViewerHostName} failed: {error}",
+                        Color.FromArgb(251, 191, 36),
+                        6000));
+                }
+            });
         }
 
         if (_startInFullscreen)
@@ -375,7 +405,8 @@ public sealed class ConsoleSessionForm : Form
                 _rdpControl.ConnectToHyperVConsole(
                     _vmInfo.VmId,
                     _vmInfo.Name,
-                    disableTouchRemoting: _deviceSettings.EnableTouchscreen
+                    disableTouchRemoting: _deviceSettings.EnableTouchscreen,
+                    remoteHost: _vmInfo.RemoteHost
                 );
                 _rdpControl.ApplyViewportLayout(_rdpViewportPanel.ClientSize, _isBorderlessFullscreen);
                 _touchInterceptor.AttachToRdpControlHierarchy(_rdpControl.Handle);
@@ -480,7 +511,7 @@ public sealed class ConsoleSessionForm : Form
 
         _statusBannerPanel.Visible = true;
         _lblBannerMessage.ForeColor = Color.FromArgb(148, 163, 184);
-        _lblBannerMessage.Text = $"Authenticating with Hyper-V VMMS (localhost:2179, PCB={_vmInfo.PcbGuidString})...";
+        _lblBannerMessage.Text = $"Authenticating with Hyper-V VMMS ({RdpServerName}:2179, PCB={_vmInfo.PcbGuidString})...";
         PerformLayout();
         _rdpControl.ApplyViewportLayout(_rdpViewportPanel.ClientSize, _isBorderlessFullscreen);
 
@@ -847,7 +878,7 @@ public sealed class ConsoleSessionForm : Form
                 ? "Mic: OFF (Locked)"
                 : (_audioEngine.IsMicHardwareOpen ? "Mic: LIVE" : "Mic: ARMED"));
 
-        Text = $"VMStream - {_vmInfo.Name} [Console Session | {micTag}]";
+        Text = $"VMStream - {_vmInfo.Name}{RemoteHostTitleSuffix} [Console Session | {micTag}]";
 
         if (_hudForm.Visible)
         {
@@ -939,6 +970,13 @@ public sealed class ConsoleSessionForm : Form
         _audioTransport.Dispose();
         _touchTransport.Dispose();
         _rdpControl.DisconnectConsole();
+
+        // Remove the viewer address from the guest so it stops dialing this PC after the session
+        if (_kvpViewerHostPublished && _vmInfo.RemoteHost != null)
+        {
+            Task.Run(() => HyperVVmDiscovery.TrySetGuestKvpItem(_vmInfo.VmId, HvProtocolConstants.KvpViewerHostName, null, out _, _vmInfo.RemoteHost))
+                .Wait(3000);
+        }
 
         try { timeEndPeriod(1); } catch { }
 

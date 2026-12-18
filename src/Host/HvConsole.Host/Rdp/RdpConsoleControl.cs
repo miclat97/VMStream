@@ -15,6 +15,7 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using HvConsole.Host.Remote;
 using Microsoft.Win32;
 
 namespace HvConsole.Host.Rdp;
@@ -616,7 +617,7 @@ public sealed class RdpConsoleControl : AxHost
     /// ConnectCallback) in Basic Console Session mode on localhost:2179, while keeping
     /// VMStream's AF_HYPERV touch/audio isolation.
     /// </summary>
-    public void ConnectToHyperVConsole(Guid vmGuid, string? vmName = null, bool disableTouchRemoting = true)
+    public void ConnectToHyperVConsole(Guid vmGuid, string? vmName = null, bool disableTouchRemoting = true, RemoteHostConnection? remoteHost = null)
     {
         if (!IsHandleCreated)
         {
@@ -644,6 +645,7 @@ public sealed class RdpConsoleControl : AxHost
         // so vmms.exe on port 2179 opens a strict Basic Console Session.
         string cleanPcbGuid = vmGuid.ToString("D").ToUpperInvariant();
         string displayVmName = string.IsNullOrWhiteSpace(vmName) ? cleanPcbGuid : vmName;
+        string server = remoteHost?.ComputerName ?? "localhost";
 
         var clientDisp = _ocx as IMsRdpClientDisp;
         IMsRdpClientAdvSettingsDisp? advDisp = null;
@@ -701,7 +703,7 @@ public sealed class RdpConsoleControl : AxHost
                     CultureInfo.CurrentCulture,
                     "{0} on {1}",
                     displayVmName,
-                    Environment.MachineName);
+                    remoteHost?.DisplayName ?? Environment.MachineName);
                 nonScriptable.put_ConnectionBarText(barText);
             }
             catch (Exception ex)
@@ -717,30 +719,45 @@ public sealed class RdpConsoleControl : AxHost
             // EnableCredSspSupport(true) MUST precede NegotiateSecurityLayer(false)
             try { nonScriptableAuth.put_EnableCredSspSupport(true); } catch { }
             try { nonScriptableAuth.put_NegotiateSecurityLayer(false); } catch { }
+
+            // Remote Hyper-V host: authenticate to the HOST (CredSSP/NTLM) with the --computer credentials
+            if (remoteHost is { HasExplicitCredentials: true })
+            {
+                SetComProperty(_ocx, "UserName", remoteHost.UserName!);
+                SetComProperty(_ocx, "Domain", remoteHost.EffectiveDomain ?? string.Empty);
+                try { nonScriptableAuth.put_ClearTextPassword(remoteHost.Password ?? string.Empty); } catch { }
+            }
         }
 
         if (_ocx is IMsRdpExtendedSettings extSettings)
         {
-            TrySetExtendedProperty(extSettings, "DisableCredentialsDelegation", true);
-
-            // VMConnect EnableFrameBufferRedirection(): checks HKLM registry opt-out
-            if (ShouldEnableFrameBufferRedirection())
-            {
-                TrySetExtendedProperty(extSettings, "EnableFrameBufferRedirection", true);
-                TrySetExtendedProperty(extSettings, "DebugEnableFrameBufferRedirection", true);
-                TrySetExtendedProperty(extSettings, "EnableVailMonitorConfig", true);
-                TrySetExtendedProperty(extSettings, "RedirectTextProcessing", true);
-                TrySetExtendedProperty(extSettings, "TscShellAxHostClass", true);
-                //TrySetExtendedProperty(extSettings, "SawVmConnect", true);
-                TrySetExtendedProperty(extSettings, "RequestUseNewOutputPresenter", true);
-                TrySetExtendedProperty(extSettings, "eMicrosoft Virtual Console Service", true);
-                TrySetExtendedProperty(extSettings, "EnableHardwareMode", true);
-                TrySetExtendedProperty(extSettings, "HiDefRemoteAppContainerGUID", cleanPcbGuid);
-            }
-            RefreshFrameBufferRedirectionStatus(extSettings);
-
             // VMStream isolation: touch is handled over VM-isolated AF_HYPERV HID bridge when enabled
             TrySetExtendedProperty(extSettings, "DisableTouchRemoting", disableTouchRemoting);
+
+            // All other extended properties come from rdp_advanced_properties.txt (re-read on every connect)
+            var placeholders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["VmId"] = cleanPcbGuid,
+                ["VmName"] = displayVmName,
+                ["Server"] = server
+            };
+            var applyLog = new List<string>();
+            IReadOnlyList<RdpAdvancedProperty> fileProperties = RdpAdvancedProperties.Load(placeholders, applyLog);
+            foreach (RdpAdvancedProperty prop in fileProperties)
+            {
+                int hr = TrySetExtendedProperty(extSettings, prop.Name, prop.Value);
+                applyLog.Add(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "{0} line {1,3}: {2} = {3} : {4}  ->  0x{5:X8}",
+                    hr >= 0 ? "OK  " : "FAIL",
+                    prop.LineNumber,
+                    prop.Name,
+                    prop.Value,
+                    prop.TypeName,
+                    hr));
+            }
+            RdpAdvancedProperties.WriteApplyLog($"VM '{displayVmName}' ({cleanPcbGuid}) on {server}:2179", applyLog);
+            RefreshFrameBufferRedirectionStatus(extSettings);
         }
 
         SetAdvProperty(advDisp, fallbackAdv, a => a.GrabFocusOnConnect = false, "GrabFocusOnConnect", false);
@@ -775,13 +792,6 @@ public sealed class RdpConsoleControl : AxHost
             }
         }
 
-        // VMConnect RdpViewerControl.CreateRdpClient parity: enable AX-to-container events
-        // (required on Windows 11 22H2+ where this defaults to false so focus-release events propagate)
-        if (_ocx is IMsRdpExtendedSettings extContainerEvents)
-        {
-            TrySetExtendedProperty(extContainerEvents, "AllowAxToContainerEvents", true);
-        }
-
         // Keep VMStream distraction-free fullscreen bar hidden by default (still reachable via Ctrl+Alt+Home)
         // and disable all non-console RDP redirections (audio/drives/printers/smartcards/ports/POS).
         SetAdvProperty(advDisp, fallbackAdv, a => a.DisplayConnectionBar = false, "DisplayConnectionBar", false);
@@ -804,11 +814,11 @@ public sealed class RdpConsoleControl : AxHost
 
         if (clientDisp != null)
         {
-            clientDisp.Server = "localhost";
+            clientDisp.Server = server;
         }
         else
         {
-            SetComProperty(_ocx, "Server", "localhost");
+            SetComProperty(_ocx, "Server", server);
         }
 
         SetAdvProperty(advDisp, fallbackAdv, a => a.RDPPort = 2179, "RDPPort", 2179);
@@ -889,27 +899,6 @@ public sealed class RdpConsoleControl : AxHost
         }
     }
 
-    private static bool ShouldEnableFrameBufferRedirection()
-    {
-        try
-        {
-            using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Virtualization");
-            if (key != null)
-            {
-                object? val = key.GetValue("DisableFrameBufferRedirection");
-                if (val is int intVal)
-                {
-                    return intVal == 0;
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"[RdpConsoleControl] DisableFrameBufferRedirection reg read ignored: {ex.Message}");
-        }
-        return true;
-    }
-
     private static void EnsureLocalCredSspPolicyDefaults()
     {
         try
@@ -944,7 +933,7 @@ public sealed class RdpConsoleControl : AxHost
         }
     }
 
-    private static void TrySetExtendedProperty(IMsRdpExtendedSettings extSettings, string name, object value)
+    private static int TrySetExtendedProperty(IMsRdpExtendedSettings extSettings, string name, object value)
     {
         try
         {
@@ -954,10 +943,12 @@ public sealed class RdpConsoleControl : AxHost
             {
                 Debug.WriteLine($"[RdpConsoleControl] put_Property({name}) returned 0x{hr:X8}");
             }
+            return hr;
         }
         catch (Exception ex)
         {
             Debug.WriteLine($"[RdpConsoleControl] TrySetExtendedProperty({name}) ignored: {ex.Message}");
+            return ex.HResult;
         }
     }
 

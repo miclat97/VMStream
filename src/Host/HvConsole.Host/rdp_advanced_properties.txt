@@ -1,0 +1,40 @@
+# ============================================================================
+# VMStream - mstscax.dll IMsRdpExtendedSettings properties
+# Applied via IMsRdpExtendedSettings.put_Property on EVERY console connection
+# (local and --computer remote hosts), right before Connect().
+# The file is re-read on each connection - no rebuild/restart needed.
+#
+# Format:   Name = Value : type
+#   type:   bool | int | uint | float | double | string
+#           (type may be omitted: true/false -> bool, integer -> int, otherwise string)
+#   Names may contain spaces. String values may be wrapped in "double quotes".
+#   Lines starting with #, ; or // are comments.
+#
+# Placeholders (expanded inside values):
+#   {VmId}    - VM GUID without braces, upper-case (PCB)
+#   {VmName}  - VM display name
+#   {Server}  - Hyper-V host the console connects to (localhost or --computer)
+#
+# put_Property results (HRESULT per line) are written on each connection to:
+#   %LocalAppData%\VMStream\rdp_advanced_properties.log
+# ============================================================================
+
+# --- VMConnect parity ---
+DisableCredentialsDelegation = true : bool
+AllowAxToContainerEvents = true : bool
+
+# --- Frame buffer redirection / GPU-PV presenter ---
+EnableFrameBufferRedirection = true : bool
+DebugEnableFrameBufferRedirection = true : bool
+EnableVailMonitorConfig = true : bool
+RedirectTextProcessing = true : bool
+TscShellAxHostClass = true : bool
+# SawVmConnect = true : bool
+RequestUseNewOutputPresenter = true : bool
+eMicrosoft Virtual Console Service = true : bool
+EnableHardwareMode = true : bool
+HiDefRemoteAppContainerGUID = {VmId} : string
+
+# --- Examples ---
+# SuperQualityLevel = 3 : int
+# DisableTouchRemoting = false : bool     (overrides the Touchscreen redirection toggle)

@@ -24,14 +24,18 @@ DisableCredentialsDelegation = true : bool
 AllowAxToContainerEvents = true : bool
 
 # --- Frame buffer redirection / GPU-PV presenter ---
-EnableFrameBufferRedirection = true : bool
 DebugEnableFrameBufferRedirection = true : bool
+EnableFrameBufferRedirection = true : bool
+EnableWddmIdd = true : bool
+RedirectDirectX = true : bool
 EnableVailMonitorConfig = true : bool
+bEnableVailMonitorConfig = true : bool
 RedirectTextProcessing = true : bool
 TscShellAxHostClass = true : bool
-# SawVmConnect = true : bool
+SawVmConnect = true : bool
 RequestUseNewOutputPresenter = true : bool
 eMicrosoft Virtual Console Service = true : bool
+Microsoft Virtual Console Service = true : bool
 EnableHardwareMode = true : bool
 HiDefRemoteAppContainerGUID = {VmId} : string
 

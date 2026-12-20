@@ -15,16 +15,16 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RootNamespace>HvConsole.Host</RootNamespace>
     <AssemblyName>HvConsole.Host</AssemblyName>
-    <Version>1.6.0.0</Version>
-    <AssemblyVersion>1.6.0.0</AssemblyVersion>
-    <FileVersion>1.6.0.0</FileVersion>
+    <Version>1.6.1.0</Version>
+    <AssemblyVersion>1.6.1.0</AssemblyVersion>
+    <FileVersion>1.6.1.0</FileVersion>
     <NoWarn>$(NoWarn);WFO1000</NoWarn>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Description>VMStream - Zero-Artifact Hyper-V Console Client with HVSocket Audio &amp; Multi-Touch HID Bridge</Description>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Management.Infrastructure" Version="3.0.0" />
+    <PackageReference Include="System.Management" Version="10.0.0" />
   </ItemGroup>
 
   <ItemGroup>

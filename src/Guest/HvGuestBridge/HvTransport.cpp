@@ -8,28 +8,6 @@
 #include <vector>
 
 #pragma comment(lib, "ws2_32.lib")
-#pragma comment(lib, "advapi32.lib")
-
-namespace {
-
-// Viewer IPv4 pushed by HvConsole.Host (--computer sessions) through Hyper-V KVP host items
-std::string ReadKvpViewerHost()
-{
-    char value[64]{};
-    DWORD size = sizeof(value);
-    LSTATUS rc = RegGetValueA(
-        HKEY_LOCAL_MACHINE,
-        HV_STREAM_KVP_EXTERNAL_KEY,
-        HV_STREAM_KVP_VIEWER_HOST_NAME,
-        RRF_RT_REG_SZ,
-        nullptr,
-        value,
-        &size
-    );
-    return (rc == ERROR_SUCCESS) ? std::string(value) : std::string();
-}
-
-} // namespace
 
 HvSocketTransport::HvSocketTransport(
     const GUID& serviceGuid,
@@ -70,14 +48,8 @@ bool HvSocketTransport::Connect(DWORD timeoutMs)
         return true;
     }
 
-    // KVP value (remote-host viewer) is re-read on every attempt; static --tcp-fallback host otherwise
-    std::string tcpHost = ReadKvpViewerHost();
-    if (tcpHost.empty()) {
-        tcpHost = m_TcpFallbackHost;
-    }
-
-    if (!tcpHost.empty() && m_TcpFallbackPort != 0) {
-        return TryConnectTcpFallback(tcpHost, timeoutMs);
+    if (!m_TcpFallbackHost.empty() && m_TcpFallbackPort != 0) {
+        return TryConnectTcpFallback(timeoutMs);
     }
 
     return false;
@@ -153,7 +125,7 @@ bool HvSocketTransport::TryConnectHvSocket(DWORD timeoutMs)
     return true;
 }
 
-bool HvSocketTransport::TryConnectTcpFallback(const std::string& host, DWORD timeoutMs)
+bool HvSocketTransport::TryConnectTcpFallback(DWORD timeoutMs)
 {
     SOCKET sock = WSASocketW(
         AF_INET,
@@ -176,7 +148,7 @@ bool HvSocketTransport::TryConnectTcpFallback(const std::string& host, DWORD tim
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_port = htons(m_TcpFallbackPort);
-    if (inet_pton(AF_INET, host.c_str(), &addr.sin_addr) != 1) {
+    if (inet_pton(AF_INET, m_TcpFallbackHost.c_str(), &addr.sin_addr) != 1) {
         closesocket(sock);
         return false;
     }

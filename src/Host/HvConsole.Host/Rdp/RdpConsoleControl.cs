@@ -15,7 +15,6 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
-using HvConsole.Host.Remote;
 using Microsoft.Win32;
 
 namespace HvConsole.Host.Rdp;
@@ -617,7 +616,7 @@ public sealed class RdpConsoleControl : AxHost
     /// ConnectCallback) in Basic Console Session mode on localhost:2179, while keeping
     /// VMStream's AF_HYPERV touch/audio isolation.
     /// </summary>
-    public void ConnectToHyperVConsole(Guid vmGuid, string? vmName = null, bool disableTouchRemoting = true, RemoteHostConnection? remoteHost = null)
+    public void ConnectToHyperVConsole(Guid vmGuid, string? vmName = null, bool disableTouchRemoting = true)
     {
         if (!IsHandleCreated)
         {
@@ -645,7 +644,7 @@ public sealed class RdpConsoleControl : AxHost
         // so vmms.exe on port 2179 opens a strict Basic Console Session.
         string cleanPcbGuid = vmGuid.ToString("D").ToUpperInvariant();
         string displayVmName = string.IsNullOrWhiteSpace(vmName) ? cleanPcbGuid : vmName;
-        string server = remoteHost?.ComputerName ?? "localhost";
+        string server = "localhost";
 
         var clientDisp = _ocx as IMsRdpClientDisp;
         IMsRdpClientAdvSettingsDisp? advDisp = null;
@@ -703,7 +702,7 @@ public sealed class RdpConsoleControl : AxHost
                     CultureInfo.CurrentCulture,
                     "{0} on {1}",
                     displayVmName,
-                    remoteHost?.DisplayName ?? Environment.MachineName);
+                    Environment.MachineName);
                 nonScriptable.put_ConnectionBarText(barText);
             }
             catch (Exception ex)
@@ -719,14 +718,6 @@ public sealed class RdpConsoleControl : AxHost
             // EnableCredSspSupport(true) MUST precede NegotiateSecurityLayer(false)
             try { nonScriptableAuth.put_EnableCredSspSupport(true); } catch { }
             try { nonScriptableAuth.put_NegotiateSecurityLayer(false); } catch { }
-
-            // Remote Hyper-V host: authenticate to the HOST (CredSSP/NTLM) with the --computer credentials
-            if (remoteHost is { HasExplicitCredentials: true })
-            {
-                SetComProperty(_ocx, "UserName", remoteHost.UserName!);
-                SetComProperty(_ocx, "Domain", remoteHost.EffectiveDomain ?? string.Empty);
-                try { nonScriptableAuth.put_ClearTextPassword(remoteHost.Password ?? string.Empty); } catch { }
-            }
         }
 
         if (_ocx is IMsRdpExtendedSettings extSettings)

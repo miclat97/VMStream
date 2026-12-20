@@ -1,7 +1,7 @@
 # ============================================================================
 # VMStream - mstscax.dll IMsRdpExtendedSettings properties
 # Applied via IMsRdpExtendedSettings.put_Property on EVERY console connection
-# (local and --computer remote hosts), right before Connect().
+# right before Connect().
 # The file is re-read on each connection - no rebuild/restart needed.
 #
 # Format:   Name = Value : type
@@ -13,7 +13,7 @@
 # Placeholders (expanded inside values):
 #   {VmId}    - VM GUID without braces, upper-case (PCB)
 #   {VmName}  - VM display name
-#   {Server}  - Hyper-V host the console connects to (localhost or --computer)
+#   {Server}  - Hyper-V host the console connects to (localhost)
 #
 # put_Property results (HRESULT per line) are written on each connection to:
 #   %LocalAppData%\VMStream\rdp_advanced_properties.log
@@ -24,14 +24,18 @@ DisableCredentialsDelegation = true : bool
 AllowAxToContainerEvents = true : bool
 
 # --- Frame buffer redirection / GPU-PV presenter ---
-EnableFrameBufferRedirection = true : bool
 DebugEnableFrameBufferRedirection = true : bool
+EnableFrameBufferRedirection = true : bool
+EnableWddmIdd = true : bool
+RedirectDirectX = true : bool
 EnableVailMonitorConfig = true : bool
+bEnableVailMonitorConfig = true : bool
 RedirectTextProcessing = true : bool
 TscShellAxHostClass = true : bool
-# SawVmConnect = true : bool
+SawVmConnect = true : bool
 RequestUseNewOutputPresenter = true : bool
 eMicrosoft Virtual Console Service = true : bool
+Microsoft Virtual Console Service = true : bool
 EnableHardwareMode = true : bool
 HiDefRemoteAppContainerGUID = {VmId} : string
 

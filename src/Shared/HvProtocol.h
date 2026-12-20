@@ -52,12 +52,6 @@ DEFINE_GUID(HV_STREAM_GUID_ZERO,
 #define HV_STREAM_TCP_PORT_AUDIO            42179
 #define HV_STREAM_TCP_PORT_TOUCH            42180
 
-// Remote Hyper-V host sessions: the viewer pushes its IPv4 address into the guest as a
-// Hyper-V Data Exchange (KVP) host item; the guest reads it from the registry below and
-// connects the TCP fallback directly to the viewer when AF_HYPERV is unavailable.
-#define HV_STREAM_KVP_EXTERNAL_KEY          "SOFTWARE\\Microsoft\\Virtual Machine\\External"
-#define HV_STREAM_KVP_VIEWER_HOST_NAME      "VMStreamViewerHost"
-
 // ============================================================================
 // 2. Guest Driver Device Interface GUIDs, Device Names, and IOCTLs
 // ============================================================================

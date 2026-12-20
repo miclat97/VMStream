@@ -11,7 +11,6 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using HvConsole.Host.Audio;
 using HvConsole.Host.Protocol;
-using HvConsole.Host.Remote;
 using HvConsole.Host.Wmi;
 
 namespace HvConsole.Host.UI;
@@ -34,7 +33,6 @@ public sealed class VmPickerForm : Form
     private readonly ToolTip _toolTip;
     private readonly System.Windows.Forms.Timer _autoRefreshTimer;
     private readonly DeviceRedirectionSettings _deviceSettings;
-    private readonly RemoteHostConnection? _remoteHost;
 
     private IReadOnlyList<HyperVVmInfo> _discoveredVms = Array.Empty<HyperVVmInfo>();
     private bool _isRefreshing;
@@ -45,15 +43,11 @@ public sealed class VmPickerForm : Form
         bool defaultFullscreen = true,
         bool defaultTcpFallback = false,
         AudioSampleRatePreference? initialSampleRate = null,
-        DeviceRedirectionSettings? initialDeviceSettings = null,
-        RemoteHostConnection? remoteHost = null)
+        DeviceRedirectionSettings? initialDeviceSettings = null)
     {
         _deviceSettings = (initialDeviceSettings ?? DeviceRedirectionSettings.Load()).Clone();
-        _remoteHost = remoteHost;
 
-        Text = remoteHost == null
-            ? "VMStream - Zero-Artifact Hyper-V Console Client"
-            : $"VMStream - Zero-Artifact Hyper-V Console Client - {remoteHost.DisplayName} ({remoteHost.CimProtocol})";
+        Text = "VMStream - Zero-Artifact Hyper-V Console Client";
         ClientSize = new Size(940, 580);
         MinimumSize = new Size(860, 480);
         StartPosition = FormStartPosition.CenterScreen;
@@ -400,7 +394,7 @@ public sealed class VmPickerForm : Form
                 _lblStatus.Text = "Querying WMI root\\virtualization\\v2 -> Msvm_ComputerSystem...";
             }
 
-            IReadOnlyList<HyperVVmInfo> vms = await Task.Run(() => HyperVVmDiscovery.DiscoverLocalVirtualMachines(_remoteHost));
+            IReadOnlyList<HyperVVmInfo> vms = await Task.Run(HyperVVmDiscovery.DiscoverLocalVirtualMachines);
             if (IsDisposed) return;
 
             ApplyVmListToUi(vms, isBackgroundAutoRefresh);
@@ -568,7 +562,7 @@ public sealed class VmPickerForm : Form
         _lblStatus.Text = $"Starting virtual machine '{vm.Name}'...";
         Application.DoEvents();
 
-        if (HyperVVmDiscovery.TryStartVirtualMachine(vm.VmId, out string? error, _remoteHost))
+        if (HyperVVmDiscovery.TryStartVirtualMachine(vm.VmId, out string? error))
         {
             _ = RefreshVmListAsync(isBackgroundAutoRefresh: false);
             _lblStatus.ForeColor = Color.FromArgb(74, 222, 128);
@@ -599,7 +593,7 @@ public sealed class VmPickerForm : Form
             if (dr == DialogResult.Cancel) return;
             if (dr == DialogResult.Yes)
             {
-                if (!HyperVVmDiscovery.TryStartVirtualMachine(vm.VmId, out string? err, _remoteHost))
+                if (!HyperVVmDiscovery.TryStartVirtualMachine(vm.VmId, out string? err))
                 {
                     MessageBox.Show(this, $"Could not start VM: {err}", "VMStream Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return;

@@ -22,9 +22,6 @@ public static class HvProtocolConstants
     public const int TcpFallbackPortAudio = 42179;
     public const int TcpFallbackPortTouch = 42180;
 
-    // Remote host sessions: viewer IPv4 pushed to the guest as a KVP host item (HV_STREAM_KVP_VIEWER_HOST_NAME)
-    public const string KvpViewerHostName = "VMStreamViewerHost";
-
     public const uint PacketMagic = 0x53564D56u; // 'VMVS'
     public const byte ProtocolVersion = 1;
 

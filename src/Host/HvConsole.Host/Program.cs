@@ -4,9 +4,6 @@
 //   HvConsole.Host.exe --vm "VM Name" [--fullscreen] [--tcp-fallback] [--audio-rate 44100|48000|auto]
 //   HvConsole.Host.exe --guid "<GUID>" [--fullscreen] [--tcp-fallback] [--audio-rate 44100|48000|auto]
 //   HvConsole.Host.exe (launches dark-mode Hyper-V VM Picker)
-//   Remote host: --computer <host|IP> [--user DOMAIN\user|\localuser] [--password <pwd>] [--viewer-ip <IPv4>]
-//     (audio/touch from remote VMs arrive over TCP fallback ports 42179/42180 on this PC;
-//      the viewer IPv4 is handed to the guest through a Hyper-V KVP item)
 //   Extended RDP properties file: --rdp-props <path> (default: rdp_advanced_properties.txt next to the exe)
 // ============================================================================
 using System;
@@ -15,7 +12,6 @@ using HvConsole.Host.Audio;
 using HvConsole.Host.Input;
 using HvConsole.Host.Protocol;
 using HvConsole.Host.Rdp;
-using HvConsole.Host.Remote;
 using HvConsole.Host.UI;
 using HvConsole.Host.Wmi;
 
@@ -33,37 +29,11 @@ internal static class Program
         bool forceTcpFallback = false;
         AudioSampleRatePreference? audioRatePreference = null;
         DeviceRedirectionSettings deviceSettings = DeviceRedirectionSettings.Load();
-        string? remoteComputer = null;
-        string? remoteUser = null;
-        string? remotePassword = null;
-        string? viewerIp = null;
 
         for (int i = 0; i < args.Length; i++)
         {
             string arg = args[i];
-            if ((string.Equals(arg, "--computer", StringComparison.OrdinalIgnoreCase) ||
-                 string.Equals(arg, "-c", StringComparison.OrdinalIgnoreCase)) &&
-                (i + 1) < args.Length)
-            {
-                remoteComputer = args[++i];
-            }
-            else if ((string.Equals(arg, "--user", StringComparison.OrdinalIgnoreCase) ||
-                      string.Equals(arg, "-u", StringComparison.OrdinalIgnoreCase)) &&
-                     (i + 1) < args.Length)
-            {
-                remoteUser = args[++i];
-            }
-            else if ((string.Equals(arg, "--password", StringComparison.OrdinalIgnoreCase) ||
-                      string.Equals(arg, "-p", StringComparison.OrdinalIgnoreCase)) &&
-                     (i + 1) < args.Length)
-            {
-                remotePassword = args[++i];
-            }
-            else if (string.Equals(arg, "--viewer-ip", StringComparison.OrdinalIgnoreCase) && (i + 1) < args.Length)
-            {
-                viewerIp = args[++i];
-            }
-            else if (string.Equals(arg, "--rdp-props", StringComparison.OrdinalIgnoreCase) && (i + 1) < args.Length)
+            if (string.Equals(arg, "--rdp-props", StringComparison.OrdinalIgnoreCase) && (i + 1) < args.Length)
             {
                 RdpAdvancedProperties.FilePath = System.IO.Path.GetFullPath(args[++i]);
             }
@@ -139,25 +109,6 @@ internal static class Program
             }
         }
 
-        RemoteHostConnection? remoteHost = null;
-        if (!RemoteHostConnection.IsLocalComputerName(remoteComputer))
-        {
-            remoteHost = new RemoteHostConnection(remoteComputer!, remoteUser, remotePassword)
-            {
-                ViewerAddressOverride = viewerIp
-            };
-            if (!remoteHost.EnsureConnected(out string? connectError))
-            {
-                MessageBox.Show(
-                    $"Cannot connect to Hyper-V host '{remoteComputer}':\n{connectError}",
-                    "VMStream - Remote Host Error",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error
-                );
-                return 1;
-            }
-        }
-
         // Disable automatic mouse-in-pointer promotion so WM_POINTER touch events
         // intercepted on IHWindowClass never double-fire as mouse clicks.
         if (deviceSettings.EnableTouchscreen || string.IsNullOrWhiteSpace(targetVmNameOrGuid))
@@ -170,7 +121,7 @@ internal static class Program
             HyperVVmInfo? vm = null;
             try
             {
-                vm = HyperVVmDiscovery.FindVmByNameOrGuid(targetVmNameOrGuid, remoteHost);
+                vm = HyperVVmDiscovery.FindVmByNameOrGuid(targetVmNameOrGuid);
             }
             catch (Exception ex)
             {
@@ -186,8 +137,7 @@ internal static class Program
                         CpuCount = 4,
                         MemoryMb = 8192,
                         HasGpuPv = false,
-                        Uptime = TimeSpan.Zero,
-                        RemoteHost = remoteHost
+                        Uptime = TimeSpan.Zero
                     };
                 }
                 else
@@ -205,9 +155,7 @@ internal static class Program
             if (vm == null)
             {
                 MessageBox.Show(
-                    remoteHost == null
-                        ? $"Could not find a local Hyper-V virtual machine matching '{targetVmNameOrGuid}'."
-                        : $"Could not find a Hyper-V virtual machine matching '{targetVmNameOrGuid}' on '{remoteHost.DisplayName}'.",
+                    $"Could not find a local Hyper-V virtual machine matching '{targetVmNameOrGuid}'.",
                     "VMStream - VM Not Found",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning
@@ -217,14 +165,14 @@ internal static class Program
 
             if (!vm.IsRunning)
             {
-                HyperVVmDiscovery.TryStartVirtualMachine(vm.VmId, out _, remoteHost);
+                HyperVVmDiscovery.TryStartVirtualMachine(vm.VmId, out _);
             }
 
             Application.Run(new ConsoleSessionForm(vm, startFullscreen, forceTcpFallback, audioRatePreference, deviceSettings));
             return 0;
         }
 
-        Application.Run(new VmPickerForm(startFullscreen, forceTcpFallback, audioRatePreference, deviceSettings, remoteHost));
+        Application.Run(new VmPickerForm(startFullscreen, forceTcpFallback, audioRatePreference, deviceSettings));
         return 0;
     }
 }

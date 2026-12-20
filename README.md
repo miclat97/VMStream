@@ -61,7 +61,6 @@ VMStream/
     │       ├── Input/                   # IHWindowClass SetWindowSubclass touch capture & WH_KEYBOARD_LL
     │       ├── Protocol/                # Packed C# wire structs matching HvProtocol.h
     │       ├── Rdp/                     # Native mstscax.dll AxHost Console Session wrapper + rdp_advanced_properties.txt loader
-    │       ├── Remote/                  # --computer remote host (CIM WS-Man/DCOM, credentials, viewer IP for TCP)
     │       ├── Transport/               # Native AF_HYPERV VM-isolated socket listener & TCP fallback
     │       ├── UI/                      # VmPickerForm, ConsoleSessionForm, QuickSettingsHudForm, ToastOverlayForm
     │       └── Wmi/                     # HyperVVmDiscovery (root\virtualization\v2 + GPU-PV detection)
@@ -160,28 +159,6 @@ You can run `HvConsole.Host.exe` as a standard user (no UAC elevation required o
 # Connect directly to a VM by GUID
 .\build\dist\Host\HvConsole.Host.exe --guid "d8a3f120-5c3d-4f18-9a2e-7d6c4b8e1001"
 ```
-
-### Remote Hyper-V Host (`--computer`)
-
-```powershell
-# VM picker for a remote host, current Windows logon (Windows credential prompt appears on access denied)
-.\build\dist\Host\HvConsole.Host.exe --computer 192.168.33.26
-
-# Explicit credentials: domain account "DOMAIN\user", local account on the remote host "\user"
-.\build\dist\Host\HvConsole.Host.exe --computer 192.168.33.26 --user "DOMAIN\user1" --password "..." --vm "Win11-Dev" --fullscreen
-.\build\dist\Host\HvConsole.Host.exe --computer hv01 --user "\Administrator"     # password asked in the Windows prompt
-```
-
-- **VM list / start**: CIM over **WS-Man (WinRM)** like Hyper-V Manager, with automatic **DCOM** fallback.
-- **Video**: always through the host — the same mstscax **console** session (not enhanced session, same extended properties)
-  to `<computer>:2179`, authenticated to the **host** (CredSSP/NTLM).
-- **Audio / touch / H-scroll**: bypass the host — the guest connects **directly over TCP** to this PC (the existing TCP fallback,
-  ports `42179` audio / `42180` touch). For remote VMs the viewer always listens on TCP and, at session start, pushes its IPv4
-  into the VM as the Hyper-V Data Exchange (KVP) host item `VMStreamViewerHost` (removed again on close). `HvGuestBridge`
-  reads it from `HKLM\SOFTWARE\Microsoft\Virtual Machine\External` on every reconnect attempt, after `AF_HYPERV` fails.
-  Requirements: **Data Exchange** integration service enabled for the VM, the VM can route to this PC, inbound TCP
-  `42179/42180` allowed in this PC's firewall. Override the auto-detected address with `--viewer-ip <IPv4>` (NAT/VPN).
-  Nothing is installed or opened on the remote host; local-host sessions are unchanged (`AF_HYPERV`).
 
 ### Extended RDP Properties (`rdp_advanced_properties.txt`)
 
